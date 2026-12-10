@@ -1,3 +1,10 @@
+/*
+ * Checker animation adapted from the VGA example.
+ * Copyright (c) 2024 Renaldas Zioma
+ * based on the VGA examples by Uri Shaked
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 `timescale 1us/1ns
 `default_nettype none
 
@@ -222,6 +229,44 @@ module tt_um_zephtzk_reactiontimer #(
         (glyph_x == 3'd6 && ((upper && segments[5]) || (lower && segments[4])))
     );
 
+    // Advance the checker animation on the pixel clock at each frame boundary.
+    reg [9:0] animation_frame;
+    always @(posedge clk) begin
+        if (!rst_n)
+            animation_frame <= 0;
+        else if (frame_end)
+            animation_frame <= animation_frame + 1'b1;
+    end
+
+    wire [9:0] frame_half = animation_frame >> 1;
+    wire [9:0] layer_ab_x = pix_x + animation_frame * 10'd6;
+    wire [9:0] layer_a_y = pix_y + (animation_frame << 1);
+    wire [9:0] layer_b_y = pix_y + animation_frame + frame_half;
+    wire [9:0] layer_c_x = pix_x + animation_frame * 10'd5;
+    wire [9:0] layer_c_y = pix_y + frame_half;
+    wire [9:0] layer_d_x = pix_x + (animation_frame << 1);
+    wire [9:0] layer_d_y = pix_y + (animation_frame >> 2);
+    wire [9:0] layer_e_x = pix_x + frame_half;
+    wire [9:0] layer_e_y = pix_y + animation_frame / 10'd6;
+
+    wire checker_dither = pix_y[1] ^ pix_x[0];
+    wire layer_a = (layer_ab_x[8] ^ layer_a_y[8]) & checker_dither;
+    wire layer_b = (layer_ab_x[7] ^ layer_b_y[7]) & (~pix_y[0] ^ pix_x[1]);
+    wire layer_c = layer_c_x[6] ^ layer_c_y[6];
+    wire layer_d = layer_d_x[5] ^ layer_d_y[5];
+    wire layer_e = (layer_e_x[4] ^ layer_e_y[4]) & checker_dither;
+
+    // Use the example's palette for an all-low input, independent of the button.
+    localparam [5:0] COLOR_A  = 6'b11_11_11;
+    localparam [5:0] COLOR_B  = COLOR_A ^ 6'b00_11_10;
+    localparam [5:0] COLOR_C  = COLOR_B & 6'b01_01_10;
+    localparam [5:0] COLOR_DE = COLOR_C >> 1;
+
+    wire [5:0] checker_rgb = layer_a ? COLOR_A :
+                             layer_b ? COLOR_B :
+                             layer_c ? COLOR_C :
+                             (layer_d || layer_e) ? COLOR_DE : 6'b00_00_00;
+
     reg [5:0] rgb;
     always @* begin
         if (!video_active)
@@ -232,7 +277,7 @@ module tt_um_zephtzk_reactiontimer #(
                 RESULT: rgb = ink ? 6'b11_11_11 : 6'b00_00_01;
                 FALSE_START: rgb = 6'b11_00_00;
                 TIMEOUT: rgb = 6'b11_11_00;
-                default: rgb = 6'b01_01_01; // Idle or waiting
+                default: rgb = checker_rgb; // Idle or waiting
             endcase
         end
     end
