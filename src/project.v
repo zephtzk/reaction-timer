@@ -2,7 +2,7 @@
 `default_nettype none
 
 // One-button VGA reaction timer. Use 25.175 MHz with the 640x480 sync generator.
-module tt_um_reaction_timer #(
+module tt_um_zephtzk_reactiontimer #(
     parameter integer CLOCK_HZ = 25_175_000
 ) (
     input  wire [7:0] ui_in,
